@@ -1,54 +1,34 @@
 # LogSentinel (version simple)
 
-Mini SIEM en Python : un générateur écrit de faux logs web, un agent les collecte,
-un collecteur les récupère en TCP, détecte les attaques bruteforce et enregistre tout
-dans SQLite. Grafana affiche le résultat.
-
-## Architecture
+Un générateur écrit de fausses visites web dans `access.log`. Un agent lit ce fichier
+et garde les lignes. Toutes les 5 secondes, le collecteur les demande à l'agent en UDP,
+détecte les attaques bruteforce et enregistre tout dans SQLite. Grafana affiche le résultat.
 
 ![Schéma](docs/schema.png)
 
 ```
-Générateur --(fichier access.log)--> Agent <--(TCP, PULL)--> Collecteur --(sqlite3)--> Base SQLite <-- Grafana
+Générateur --(access.log)--> Agent <--(UDP)--> Collecteur --> Base SQLite <-- Grafana
 ```
 
-| Composant | Fichier | Fonctions |
+## Fichiers
+
+| Fichier | Rôle | Fonctions |
 |---|---|---|
-| Générateur | `generateur.py` | `creer_ligne()`, `creer_attaque()`, `ecrire_ligne()` |
-| Agent | `agent.py` | `lire_nouvelles_lignes()`, `stocker_lignes()`, `envoyer_lignes()` |
-| Collecteur | `collecteur.py` | `demander_lignes()`, `decouper_ligne()`, `detecter_bruteforce()` |
-| Base de données | `base.py` | `creer_tables()`, `enregistrer_requete()`, `enregistrer_alerte()` |
-| Affichage | Grafana | lit la base toutes les 5 s |
+| `config.py` | Réglages (fichier, port, seuil) | aucune |
+| `generateur.py` | Écrit de fausses visites | `creer_ligne()`, `creer_attaque()`, `ecrire_ligne()` |
+| `agent.py` | Lit le fichier, garde les lignes, les envoie | `lire_nouvelles_lignes()`, `stocker_lignes()`, `envoyer_lignes()` |
+| `collecteur.py` | Demande les lignes, les analyse | `demander_lignes()`, `decouper_ligne()`, `detecter_bruteforce()` |
+| `base.py` | Enregistre dans SQLite | `creer_tables()`, `enregistrer_requete()`, `enregistrer_alerte()` |
+| `grafana/dashboard.json` | Tableau de bord Grafana | |
+| `test_logsentinel.py` | Tests | |
 
-Réglages (fichier, port, seuils) : `config.json`.
+Une ligne de log : `1764147000 192.168.1.5 GET /produits 200 52`
+(heure en secondes, IP, méthode, page, code HTTP, durée en ms).
 
-### Format d'une ligne de log
+Règle : une IP qui rate plus de 15 connexions sur `/login` déclenche une alerte `bruteforce`.
 
-```
-1764147000 192.168.1.5 GET /produits 200 52
-heure(s)   IP          méthode page  code durée(ms)
-```
-
-### Échange TCP (mode PULL)
-
-1. Le collecteur se connecte à l'agent (127.0.0.1:5000) et envoie `DEMANDE`.
-2. L'agent répond avec toutes les lignes en mémoire, puis vide sa mémoire.
-3. Le collecteur recommence toutes les 5 secondes.
-
-TCP plutôt qu'UDP : la connexion est fiable, aucune ligne de log n'est perdue.
-
-### Base SQLite (`logsentinel.db`)
-
-| Table | Colonnes |
-|---|---|
-| `requetes` | id, timestamp, ip, methode, page, code, duree_ms |
-| `alertes` | id, timestamp, ip, regle, details |
-
-Mode WAL (Grafana lit pendant que Python écrit), index sur `timestamp`, requêtes paramétrées `?`.
-
-### Règle de détection
-
-**Bruteforce** : plus de 15 `POST /login` depuis la même IP en moins de 30 secondes.
+Base `logsentinel.db` : table `requetes` (timestamp, ip, methode, page, code, duree_ms)
+et table `alertes` (timestamp, ip, regle, details).
 
 ## Installation
 
@@ -61,32 +41,34 @@ pip install -r requirements.txt
 ## Lancement (3 terminaux, dans cet ordre)
 
 ```powershell
+python generateur.py     # répondre o pour lancer une attaque, n sinon
 python agent.py
 python collecteur.py
-python generateur.py            # ou : python generateur.py attaque
 ```
 
 Arrêt : `Ctrl+C` dans chaque terminal.
 
 ## Grafana
 
-1. Installer le plugin `frser-sqlite-datasource`, puis redémarrer Grafana.
-2. *Connections > Data sources > Add* : **SQLite**, Path = chemin complet de `logsentinel.db`.
-3. *Dashboards > New > Import* : `grafana/dashboard.json`.
-
-Panneaux : requêtes par seconde par code HTTP, temps de réponse moyen, pages les plus visitées
-(filtre `$methode`), nombre d'alertes, journal des alertes. Rafraîchissement 5 s.
+1. Plugin `frser-sqlite-datasource` installé.
+2. Source de données SQLite : Path = chemin complet de `logsentinel.db`.
+3. Import de `grafana/dashboard.json`.
 
 ## Tests
 
 ```powershell
-pytest -q
+pytest
 ruff check .
 ```
 
 ## Limites
 
-- Une seule règle de détection (bruteforce).
-- L'agent relit tout le fichier à chaque fois (simple mais pas optimisé).
-- Une connexion SQLite par enregistrement (simple mais lent si beaucoup de trafic).
-- Pas de purge automatique des anciennes données.
+- Une seule règle (bruteforce), sans fenêtre de temps.
+- L'agent relit tout le fichier à chaque demande.
+- Pas de purge des anciennes données.
+
+## Pourquoi UDP
+
+Plus simple : pas de connexion à ouvrir ni à fermer, on envoie un message (`sendto`) et on
+reçoit la réponse (`recvfrom`). Limites : UDP ne garantit pas la livraison (acceptable ici,
+tout est sur la même machine) et un message est limité à environ 64 Ko.
