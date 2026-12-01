@@ -1,6 +1,7 @@
-"""Ajoute src/ au sys.path pour que pytest trouve le package sans installation."""
+"""Permet à pytest de trouver les fichiers du projet."""
 
+import os
 import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
+sys.path.insert(0, os.path.dirname(__file__))
+os.chdir(os.path.dirname(__file__))

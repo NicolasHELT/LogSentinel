@@ -1,6 +1,6 @@
 {
-  "title": "LogSentinel",
-  "uid": "logsentinel",
+  "title": "LogSentinel simple",
+  "uid": "logsentinel-simple",
   "schemaVersion": 39,
   "version": 1,
   "refresh": "5s",
@@ -9,23 +9,30 @@
     "to": "now"
   },
   "timezone": "browser",
-  "tags": [
-    "siem",
-    "logs"
-  ],
   "panels": [
     {
+      "id": 1,
       "type": "timeseries",
-      "title": "Trafic entrant (RPS) par code HTTP",
+      "title": "Requêtes par seconde (par code HTTP)",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "${source}"
+      },
       "targets": [
         {
           "refId": "A",
           "datasource": {
             "type": "frser-sqlite-datasource",
-            "uid": "${datasource}"
+            "uid": "${source}"
           },
-          "queryText": "SELECT timestamp AS time, count_2xx*1.0/window_seconds AS \"2xx\", count_3xx*1.0/window_seconds AS \"3xx\", count_4xx*1.0/window_seconds AS \"4xx\", count_5xx*1.0/window_seconds AS \"5xx\" FROM traffic_metrics WHERE timestamp BETWEEN ${__from:date:seconds} AND ${__to:date:seconds} ORDER BY timestamp",
-          "rawQueryText": "SELECT timestamp AS time, count_2xx*1.0/window_seconds AS \"2xx\", count_3xx*1.0/window_seconds AS \"3xx\", count_4xx*1.0/window_seconds AS \"4xx\", count_5xx*1.0/window_seconds AS \"5xx\" FROM traffic_metrics WHERE timestamp BETWEEN ${__from:date:seconds} AND ${__to:date:seconds} ORDER BY timestamp",
+          "queryText": "SELECT (timestamp/5)*5 AS time, SUM(code < 300)/5.0 AS \"2xx\", SUM(code >= 400 AND code < 500)/5.0 AS \"4xx\", SUM(code >= 500)/5.0 AS \"5xx\" FROM requetes WHERE timestamp BETWEEN ${__from:date:seconds} AND ${__to:date:seconds} GROUP BY 1 ORDER BY 1",
+          "rawQueryText": "SELECT (timestamp/5)*5 AS time, SUM(code < 300)/5.0 AS \"2xx\", SUM(code >= 400 AND code < 500)/5.0 AS \"4xx\", SUM(code >= 500)/5.0 AS \"5xx\" FROM requetes WHERE timestamp BETWEEN ${__from:date:seconds} AND ${__to:date:seconds} GROUP BY 1 ORDER BY 1",
           "queryType": "time series",
           "timeColumns": [
             "time"
@@ -34,7 +41,6 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "reqps",
           "custom": {
             "stacking": {
               "mode": "normal"
@@ -54,21 +60,6 @@
                 "value": {
                   "mode": "fixed",
                   "fixedColor": "green"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "3xx"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "blue"
                 }
               }
             ]
@@ -104,225 +95,89 @@
             ]
           }
         ]
-      },
-      "id": 1,
-      "datasource": {
-        "type": "frser-sqlite-datasource",
-        "uid": "${datasource}"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 0,
-        "w": 12,
-        "h": 8
       }
     },
     {
+      "id": 2,
       "type": "timeseries",
-      "title": "Latence applicative (ms)",
+      "title": "Temps de réponse moyen (ms)",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "${source}"
+      },
       "targets": [
         {
           "refId": "A",
           "datasource": {
             "type": "frser-sqlite-datasource",
-            "uid": "${datasource}"
+            "uid": "${source}"
           },
-          "queryText": "SELECT timestamp AS time, latency_p50_ms AS p50, latency_p95_ms AS p95, latency_p99_ms AS p99 FROM traffic_metrics WHERE timestamp BETWEEN ${__from:date:seconds} AND ${__to:date:seconds} ORDER BY timestamp",
-          "rawQueryText": "SELECT timestamp AS time, latency_p50_ms AS p50, latency_p95_ms AS p95, latency_p99_ms AS p99 FROM traffic_metrics WHERE timestamp BETWEEN ${__from:date:seconds} AND ${__to:date:seconds} ORDER BY timestamp",
+          "queryText": "SELECT (timestamp/5)*5 AS time, AVG(duree_ms) AS moyenne FROM requetes WHERE timestamp BETWEEN ${__from:date:seconds} AND ${__to:date:seconds} GROUP BY 1 ORDER BY 1",
+          "rawQueryText": "SELECT (timestamp/5)*5 AS time, AVG(duree_ms) AS moyenne FROM requetes WHERE timestamp BETWEEN ${__from:date:seconds} AND ${__to:date:seconds} GROUP BY 1 ORDER BY 1",
           "queryType": "time series",
           "timeColumns": [
             "time"
           ]
         }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ms",
-          "custom": {
-            "thresholdsStyle": {
-              "mode": "line"
-            }
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "red",
-                "value": 1000
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "id": 2,
-      "datasource": {
-        "type": "frser-sqlite-datasource",
-        "uid": "${datasource}"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 0,
-        "w": 12,
-        "h": 8
-      }
+      ]
     },
     {
-      "type": "table",
-      "title": "Top 10 endpoints les plus sollicités",
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "frser-sqlite-datasource",
-            "uid": "${datasource}"
-          },
-          "queryText": "SELECT method, normalized_route AS route, SUM(hit_count) AS hits, ROUND(SUM(avg_latency_ms*hit_count)/SUM(hit_count),1) AS avg_latency_ms, SUM(error_count) AS errors FROM endpoint_stats WHERE timestamp BETWEEN ${__from:date:seconds} AND ${__to:date:seconds} AND method IN (${method:sqlstring}) GROUP BY method, normalized_route ORDER BY hits DESC LIMIT 10",
-          "rawQueryText": "SELECT method, normalized_route AS route, SUM(hit_count) AS hits, ROUND(SUM(avg_latency_ms*hit_count)/SUM(hit_count),1) AS avg_latency_ms, SUM(error_count) AS errors FROM endpoint_stats WHERE timestamp BETWEEN ${__from:date:seconds} AND ${__to:date:seconds} AND method IN (${method:sqlstring}) GROUP BY method, normalized_route ORDER BY hits DESC LIMIT 10",
-          "queryType": "table",
-          "timeColumns": []
-        }
-      ],
       "id": 3,
-      "datasource": {
-        "type": "frser-sqlite-datasource",
-        "uid": "${datasource}"
-      },
+      "type": "table",
+      "title": "Pages les plus visitées",
       "gridPos": {
         "x": 0,
         "y": 8,
         "w": 12,
         "h": 8
-      }
-    },
-    {
-      "type": "table",
-      "title": "Top 10 endpoints les plus lents",
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "${source}"
+      },
       "targets": [
         {
           "refId": "A",
           "datasource": {
             "type": "frser-sqlite-datasource",
-            "uid": "${datasource}"
+            "uid": "${source}"
           },
-          "queryText": "SELECT method, normalized_route AS route, SUM(hit_count) AS hits, ROUND(SUM(avg_latency_ms*hit_count)/SUM(hit_count),1) AS avg_latency_ms, SUM(error_count) AS errors FROM endpoint_stats WHERE timestamp BETWEEN ${__from:date:seconds} AND ${__to:date:seconds} AND method IN (${method:sqlstring}) GROUP BY method, normalized_route ORDER BY avg_latency_ms DESC LIMIT 10",
-          "rawQueryText": "SELECT method, normalized_route AS route, SUM(hit_count) AS hits, ROUND(SUM(avg_latency_ms*hit_count)/SUM(hit_count),1) AS avg_latency_ms, SUM(error_count) AS errors FROM endpoint_stats WHERE timestamp BETWEEN ${__from:date:seconds} AND ${__to:date:seconds} AND method IN (${method:sqlstring}) GROUP BY method, normalized_route ORDER BY avg_latency_ms DESC LIMIT 10",
+          "queryText": "SELECT methode, page, COUNT(*) AS visites, ROUND(AVG(duree_ms)) AS duree_moyenne_ms, SUM(code >= 400) AS erreurs FROM requetes WHERE timestamp BETWEEN ${__from:date:seconds} AND ${__to:date:seconds} AND methode IN (${methode:sqlstring}) GROUP BY methode, page ORDER BY visites DESC LIMIT 10",
+          "rawQueryText": "SELECT methode, page, COUNT(*) AS visites, ROUND(AVG(duree_ms)) AS duree_moyenne_ms, SUM(code >= 400) AS erreurs FROM requetes WHERE timestamp BETWEEN ${__from:date:seconds} AND ${__to:date:seconds} AND methode IN (${methode:sqlstring}) GROUP BY methode, page ORDER BY visites DESC LIMIT 10",
           "queryType": "table",
           "timeColumns": []
         }
-      ],
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "avg_latency_ms"
-            },
-            "properties": [
-              {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-background"
-                }
-              },
-              {
-                "id": "thresholds",
-                "value": {
-                  "mode": "absolute",
-                  "steps": [
-                    {
-                      "color": "green",
-                      "value": null
-                    },
-                    {
-                      "color": "orange",
-                      "value": 200
-                    },
-                    {
-                      "color": "red",
-                      "value": 1000
-                    }
-                  ]
-                }
-              }
-            ]
-          }
-        ]
-      },
+      ]
+    },
+    {
       "id": 4,
-      "datasource": {
-        "type": "frser-sqlite-datasource",
-        "uid": "${datasource}"
-      },
+      "type": "stat",
+      "title": "Nombre d'alertes",
       "gridPos": {
         "x": 12,
         "y": 8,
-        "w": 12,
+        "w": 4,
         "h": 8
-      }
-    },
-    {
-      "type": "piechart",
-      "title": "Types de clients (User-Agents)",
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "frser-sqlite-datasource",
-            "uid": "${datasource}"
-          },
-          "queryText": "SELECT ua_category, SUM(hit_count) AS hits FROM client_stats WHERE timestamp BETWEEN ${__from:date:seconds} AND ${__to:date:seconds} GROUP BY ua_category",
-          "rawQueryText": "SELECT ua_category, SUM(hit_count) AS hits FROM client_stats WHERE timestamp BETWEEN ${__from:date:seconds} AND ${__to:date:seconds} GROUP BY ua_category",
-          "queryType": "table",
-          "timeColumns": []
-        }
-      ],
-      "options": {
-        "pieType": "donut",
-        "legend": {
-          "displayMode": "table",
-          "placement": "right",
-          "values": [
-            "value"
-          ]
-        },
-        "reduceOptions": {
-          "values": true,
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": ""
-        }
       },
-      "id": 5,
       "datasource": {
         "type": "frser-sqlite-datasource",
-        "uid": "${datasource}"
+        "uid": "${source}"
       },
-      "gridPos": {
-        "x": 0,
-        "y": 16,
-        "w": 8,
-        "h": 9
-      }
-    },
-    {
-      "type": "stat",
-      "title": "Alertes de sécurité (période)",
       "targets": [
         {
           "refId": "A",
           "datasource": {
             "type": "frser-sqlite-datasource",
-            "uid": "${datasource}"
+            "uid": "${source}"
           },
-          "queryText": "SELECT COUNT(*) AS alertes FROM security_events WHERE timestamp BETWEEN ${__from:date:seconds} AND ${__to:date:seconds} AND severity IN (${severity:sqlstring})",
-          "rawQueryText": "SELECT COUNT(*) AS alertes FROM security_events WHERE timestamp BETWEEN ${__from:date:seconds} AND ${__to:date:seconds} AND severity IN (${severity:sqlstring})",
+          "queryText": "SELECT COUNT(*) AS alertes FROM alertes WHERE timestamp BETWEEN ${__from:date:seconds} AND ${__to:date:seconds}",
+          "rawQueryText": "SELECT COUNT(*) AS alertes FROM alertes WHERE timestamp BETWEEN ${__from:date:seconds} AND ${__to:date:seconds}",
           "queryType": "table",
           "timeColumns": []
         }
@@ -337,126 +192,58 @@
                 "value": null
               },
               {
-                "color": "orange",
-                "value": 1
-              },
-              {
                 "color": "red",
-                "value": 10
+                "value": 1
               }
             ]
           }
         },
         "overrides": []
-      },
-      "options": {
-        "colorMode": "background",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        }
-      },
-      "id": 6,
-      "datasource": {
-        "type": "frser-sqlite-datasource",
-        "uid": "${datasource}"
-      },
-      "gridPos": {
-        "x": 8,
-        "y": 16,
-        "w": 4,
-        "h": 9
       }
     },
     {
+      "id": 5,
       "type": "table",
-      "title": "Journal des événements de sécurité",
+      "title": "Journal des alertes",
+      "gridPos": {
+        "x": 16,
+        "y": 8,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "${source}"
+      },
       "targets": [
         {
           "refId": "A",
           "datasource": {
             "type": "frser-sqlite-datasource",
-            "uid": "${datasource}"
+            "uid": "${source}"
           },
-          "queryText": "SELECT timestamp AS time, severity, rule_name, source_ip, event_count, details FROM security_events WHERE timestamp BETWEEN ${__from:date:seconds} AND ${__to:date:seconds} AND severity IN (${severity:sqlstring}) ORDER BY timestamp DESC LIMIT 200",
-          "rawQueryText": "SELECT timestamp AS time, severity, rule_name, source_ip, event_count, details FROM security_events WHERE timestamp BETWEEN ${__from:date:seconds} AND ${__to:date:seconds} AND severity IN (${severity:sqlstring}) ORDER BY timestamp DESC LIMIT 200",
+          "queryText": "SELECT datetime(timestamp, 'unixepoch', 'localtime') AS heure, ip, regle, details FROM alertes WHERE timestamp BETWEEN ${__from:date:seconds} AND ${__to:date:seconds} ORDER BY timestamp DESC",
+          "rawQueryText": "SELECT datetime(timestamp, 'unixepoch', 'localtime') AS heure, ip, regle, details FROM alertes WHERE timestamp BETWEEN ${__from:date:seconds} AND ${__to:date:seconds} ORDER BY timestamp DESC",
           "queryType": "table",
-          "timeColumns": [
-            "time"
-          ]
+          "timeColumns": []
         }
-      ],
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "severity"
-            },
-            "properties": [
-              {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-text"
-                }
-              },
-              {
-                "id": "mappings",
-                "value": [
-                  {
-                    "type": "value",
-                    "options": {
-                      "low": {
-                        "color": "green"
-                      },
-                      "medium": {
-                        "color": "orange"
-                      },
-                      "high": {
-                        "color": "red"
-                      },
-                      "critical": {
-                        "color": "purple"
-                      }
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      },
-      "id": 7,
-      "datasource": {
-        "type": "frser-sqlite-datasource",
-        "uid": "${datasource}"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 16,
-        "w": 12,
-        "h": 9
-      }
+      ]
     }
   ],
   "templating": {
     "list": [
       {
-        "name": "datasource",
+        "name": "source",
         "label": "Source",
         "type": "datasource",
         "query": "frser-sqlite-datasource",
         "current": {}
       },
       {
-        "name": "method",
-        "label": "Méthode HTTP",
+        "name": "methode",
+        "label": "Méthode",
         "type": "custom",
-        "query": "GET,POST,PUT,DELETE,HEAD",
+        "query": "GET,POST",
         "includeAll": true,
         "multi": true,
         "current": {
@@ -482,65 +269,6 @@
           {
             "text": "POST",
             "value": "POST",
-            "selected": false
-          },
-          {
-            "text": "PUT",
-            "value": "PUT",
-            "selected": false
-          },
-          {
-            "text": "DELETE",
-            "value": "DELETE",
-            "selected": false
-          },
-          {
-            "text": "HEAD",
-            "value": "HEAD",
-            "selected": false
-          }
-        ]
-      },
-      {
-        "name": "severity",
-        "label": "Sévérité",
-        "type": "custom",
-        "query": "low,medium,high,critical",
-        "includeAll": true,
-        "multi": true,
-        "current": {
-          "selected": true,
-          "text": [
-            "All"
-          ],
-          "value": [
-            "$__all"
-          ]
-        },
-        "options": [
-          {
-            "text": "All",
-            "value": "$__all",
-            "selected": true
-          },
-          {
-            "text": "low",
-            "value": "low",
-            "selected": false
-          },
-          {
-            "text": "medium",
-            "value": "medium",
-            "selected": false
-          },
-          {
-            "text": "high",
-            "value": "high",
-            "selected": false
-          },
-          {
-            "text": "critical",
-            "value": "critical",
             "selected": false
           }
         ]

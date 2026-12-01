@@ -1,0 +1,9 @@
+{
+  "fichier_log": "access.log",
+  "base": "logsentinel.db",
+  "agent_ip": "127.0.0.1",
+  "agent_port": 5000,
+  "seuil_bruteforce": 15,
+  "fenetre_bruteforce": 30,
+  "pause_collecteur": 5
+}
